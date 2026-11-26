@@ -1,0 +1,410 @@
+[
+ {
+  "group": "couch",
+  "name": "plate_letters",
+  "file": "parts/couch__plate_letters.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot0",
+  "file": "parts/couch__plate_dot0.stl",
+  "color": "#d8352a"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot1",
+  "file": "parts/couch__plate_dot1.stl",
+  "color": "#2f6fd0"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot2",
+  "file": "parts/couch__plate_dot2.stl",
+  "color": "#f2c21a"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot3",
+  "file": "parts/couch__plate_dot3.stl",
+  "color": "#d8352a"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot4",
+  "file": "parts/couch__plate_dot4.stl",
+  "color": "#2f6fd0"
+ },
+ {
+  "group": "couch",
+  "name": "plate_dot5",
+  "file": "parts/couch__plate_dot5.stl",
+  "color": "#f2c21a"
+ },
+ {
+  "group": "couch",
+  "name": "plate_white",
+  "file": "parts/couch__plate_white.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "couch",
+  "name": "couch_brown",
+  "file": "parts/couch__couch_brown.stl",
+  "color": "#7a4526"
+ },
+ {
+  "group": "couch",
+  "name": "couch_orange",
+  "file": "parts/couch__couch_orange.stl",
+  "color": "#e8772e"
+ },
+ {
+  "group": "chef",
+  "name": "hat",
+  "file": "parts/chef__hat.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "chef",
+  "name": "mug",
+  "file": "parts/chef__mug.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "chef",
+  "name": "hands",
+  "file": "parts/chef__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "chef",
+  "name": "eyes",
+  "file": "parts/chef__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "chef",
+  "name": "hair",
+  "file": "parts/chef__hair.stl",
+  "color": "#1d1a18"
+ },
+ {
+  "group": "chef",
+  "name": "head",
+  "file": "parts/chef__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "chef",
+  "name": "arms",
+  "file": "parts/chef__arms.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "chef",
+  "name": "torso",
+  "file": "parts/chef__torso.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "chef",
+  "name": "legs",
+  "file": "parts/chef__legs.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "chef",
+  "name": "disc",
+  "file": "parts/chef__disc.stl",
+  "color": "#4e8a4a"
+ },
+ {
+  "group": "wavy",
+  "name": "mug",
+  "file": "parts/wavy__mug.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "wavy",
+  "name": "hands",
+  "file": "parts/wavy__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "wavy",
+  "name": "eyes",
+  "file": "parts/wavy__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "wavy",
+  "name": "hair",
+  "file": "parts/wavy__hair.stl",
+  "color": "#1d1a18"
+ },
+ {
+  "group": "wavy",
+  "name": "head",
+  "file": "parts/wavy__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "wavy",
+  "name": "arms",
+  "file": "parts/wavy__arms.stl",
+  "color": "#e5c98d"
+ },
+ {
+  "group": "wavy",
+  "name": "torso",
+  "file": "parts/wavy__torso.stl",
+  "color": "#e5c98d"
+ },
+ {
+  "group": "wavy",
+  "name": "legs",
+  "file": "parts/wavy__legs.stl",
+  "color": "#7a4526"
+ },
+ {
+  "group": "wavy",
+  "name": "disc",
+  "file": "parts/wavy__disc.stl",
+  "color": "#e8772e"
+ },
+ {
+  "group": "chick",
+  "name": "beak",
+  "file": "parts/chick__beak.stl",
+  "color": "#e8772e"
+ },
+ {
+  "group": "chick",
+  "name": "chick_eyes",
+  "file": "parts/chick__chick_eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "chick",
+  "name": "chick",
+  "file": "parts/chick__chick.stl",
+  "color": "#f3e2a0"
+ },
+ {
+  "group": "chick",
+  "name": "mug",
+  "file": "parts/chick__mug.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "chick",
+  "name": "hands",
+  "file": "parts/chick__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "chick",
+  "name": "eyes",
+  "file": "parts/chick__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "chick",
+  "name": "hair",
+  "file": "parts/chick__hair.stl",
+  "color": "#1d1a18"
+ },
+ {
+  "group": "chick",
+  "name": "head",
+  "file": "parts/chick__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "chick",
+  "name": "arms",
+  "file": "parts/chick__arms.stl",
+  "color": "#b8322c"
+ },
+ {
+  "group": "chick",
+  "name": "torso",
+  "file": "parts/chick__torso.stl",
+  "color": "#b8322c"
+ },
+ {
+  "group": "chick",
+  "name": "legs",
+  "file": "parts/chick__legs.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "chick",
+  "name": "disc",
+  "file": "parts/chick__disc.stl",
+  "color": "#2f8f8a"
+ },
+ {
+  "group": "long_brown",
+  "name": "mug",
+  "file": "parts/long_brown__mug.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "long_brown",
+  "name": "hands",
+  "file": "parts/long_brown__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "long_brown",
+  "name": "eyes",
+  "file": "parts/long_brown__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "long_brown",
+  "name": "hair",
+  "file": "parts/long_brown__hair.stl",
+  "color": "#5a3420"
+ },
+ {
+  "group": "long_brown",
+  "name": "head",
+  "file": "parts/long_brown__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "long_brown",
+  "name": "arms",
+  "file": "parts/long_brown__arms.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "long_brown",
+  "name": "torso",
+  "file": "parts/long_brown__torso.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "long_brown",
+  "name": "legs",
+  "file": "parts/long_brown__legs.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "long_brown",
+  "name": "disc",
+  "file": "parts/long_brown__disc.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "long_blonde",
+  "name": "guitar",
+  "file": "parts/long_blonde__guitar.stl",
+  "color": "#c99a64"
+ },
+ {
+  "group": "long_blonde",
+  "name": "hands",
+  "file": "parts/long_blonde__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "long_blonde",
+  "name": "eyes",
+  "file": "parts/long_blonde__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "long_blonde",
+  "name": "hair",
+  "file": "parts/long_blonde__hair.stl",
+  "color": "#f2cf3a"
+ },
+ {
+  "group": "long_blonde",
+  "name": "head",
+  "file": "parts/long_blonde__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "long_blonde",
+  "name": "arms",
+  "file": "parts/long_blonde__arms.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "long_blonde",
+  "name": "torso",
+  "file": "parts/long_blonde__torso.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "long_blonde",
+  "name": "legs",
+  "file": "parts/long_blonde__legs.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "long_blonde",
+  "name": "disc",
+  "file": "parts/long_blonde__disc.stl",
+  "color": "#5b3b8a"
+ },
+ {
+  "group": "short_brown",
+  "name": "mug",
+  "file": "parts/short_brown__mug.stl",
+  "color": "#f4f1ea"
+ },
+ {
+  "group": "short_brown",
+  "name": "hands",
+  "file": "parts/short_brown__hands.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "short_brown",
+  "name": "eyes",
+  "file": "parts/short_brown__eyes.stl",
+  "color": "#151515"
+ },
+ {
+  "group": "short_brown",
+  "name": "hair",
+  "file": "parts/short_brown__hair.stl",
+  "color": "#5a3420"
+ },
+ {
+  "group": "short_brown",
+  "name": "head",
+  "file": "parts/short_brown__head.stl",
+  "color": "#f0c4a0"
+ },
+ {
+  "group": "short_brown",
+  "name": "arms",
+  "file": "parts/short_brown__arms.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "short_brown",
+  "name": "torso",
+  "file": "parts/short_brown__torso.stl",
+  "color": "#3d6fb6"
+ },
+ {
+  "group": "short_brown",
+  "name": "legs",
+  "file": "parts/short_brown__legs.stl",
+  "color": "#1f3350"
+ },
+ {
+  "group": "short_brown",
+  "name": "disc",
+  "file": "parts/short_brown__disc.stl",
+  "color": "#f3c623"
+ }
+]
