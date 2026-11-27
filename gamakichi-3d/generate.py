@@ -1,0 +1,393 @@
+"""
+Crouching orange toad (purple markings, open navy vest, gold bell, cigarette, leaning on a tall pole)
+as a 3D-printable figure.
+
+Modelled as a signed-distance field (smoothly blended primitives), meshed with marching cubes.
+Units: mm. Z up. The toad faces -Y; its own left side is +X.
+
+Outputs (./out):
+  print/gamakichi.stl        single watertight solid, flat base at z=0 (print as-is, supports for the claw arm)
+  parts/*.stl           surface split by paint colour (for renders / painting reference)
+  parts.json            colour manifest for the renderer
+  overhang.json         manifest for the overhang-check render
+"""
+import json
+import os
+import numpy as np
+import trimesh
+from scipy import ndimage
+from skimage import measure
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+RES = float(os.environ.get("RES", 0.45))  # grid step in mm
+rng = np.random.default_rng(7)
+
+COL = {}
+
+
+# ============================================================================ SDF primitives
+def rot(rx=0, ry=0, rz=0):
+    rx, ry, rz = np.radians([rx, ry, rz])
+    X = np.array([[1, 0, 0], [0, np.cos(rx), -np.sin(rx)], [0, np.sin(rx), np.cos(rx)]])
+    Y = np.array([[np.cos(ry), 0, np.sin(ry)], [0, 1, 0], [-np.sin(ry), 0, np.cos(ry)]])
+    Z = np.array([[np.cos(rz), -np.sin(rz), 0], [np.sin(rz), np.cos(rz), 0], [0, 0, 1]])
+    return (Z @ Y @ X).astype(np.float32)
+
+
+class Prim:
+    """A primitive with a bounding sphere so we only evaluate it where it matters."""
+
+    def __init__(self, fn, center, radius):
+        self.fn, self.c, self.r = fn, np.asarray(center, np.float32), float(radius)
+
+    def __call__(self, P, margin=4.0):
+        d = np.linalg.norm(P - self.c, axis=1) - self.r  # lower bound outside the sphere
+        m = d < margin
+        if m.any():
+            d[m] = self.fn(P[m])
+        return d
+
+
+def ell(c, r, R=None):
+    c = np.asarray(c, np.float32)
+    r = np.asarray(r, np.float32)
+    Rm = np.eye(3, dtype=np.float32) if R is None else R
+
+    def f(P):
+        q = (P - c) @ Rm  # world -> local
+        k0 = np.linalg.norm(q / r, axis=1)
+        k1 = np.linalg.norm(q / (r * r), axis=1)
+        return k0 * (k0 - 1.0) / np.maximum(k1, 1e-6)
+    return Prim(f, c, r.max())
+
+
+def sph(c, r):
+    c = np.asarray(c, np.float32)
+    return Prim(lambda P: np.linalg.norm(P - c, axis=1) - r, c, r)
+
+
+def cap(a, b, ra, rb=None, flat=1.0):
+    """Tapered capsule from a to b. flat<1 squashes it across (for blades/fingers)."""
+    a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
+    rb = ra if rb is None else rb
+    ba = b - a
+    L2 = float(ba @ ba)
+    # a squash axis perpendicular to the segment (horizontal-ish)
+    ax = np.cross(ba, [0, 0, 1]).astype(np.float32)
+    ax = ax / (np.linalg.norm(ax) + 1e-9)
+
+    def f(P):
+        pa = P - a
+        h = np.clip(pa @ ba / L2, 0, 1)
+        v = pa - np.outer(h, ba)
+        if flat != 1.0:
+            t = v @ ax
+            v = v + np.outer(t * (1.0 / flat - 1.0), ax)
+            return (np.linalg.norm(v, axis=1) - (ra + (rb - ra) * h) / flat) * flat
+        return np.linalg.norm(v, axis=1) - (ra + (rb - ra) * h)
+    return Prim(f, (a + b) / 2, np.sqrt(L2) / 2 + max(ra, rb))
+
+
+def smin(a, b, k):
+    if k <= 0:
+        return np.minimum(a, b)
+    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
+    return b * (1 - h) + a * h - k * h * (1 - h)
+
+
+def smax(a, b, k):
+    return -smin(-a, -b, k)
+
+
+def sunion(P, prims, k):
+    d = None
+    for p in prims:
+        dp = p(P, margin=k + 4)
+        d = dp if d is None else smin(d, dp, k)
+    return d
+
+
+# ============================================================================ model
+COL = dict(
+    orange="#ea7426", purple="#4a2a6e", navy="#22314a", white="#ece6d8", eye_yellow="#efd45c",
+    pupil="#1a1410", gold="#d6a92e", pole="#ecd2cf", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
+)
+BOUNDS = (np.array([-75.137, -68.113, -1.371]), np.array([62, 40, 80]))
+
+# ---- head ---------------------------------------------------------------------------------------
+HEAD_C = np.array([0.0, -24.0, 46.0], np.float32)
+HEAD_R = np.array([19.0, 16.0, 13.5], np.float32)
+HEAD_ROT = rot(-10, 0, 0)
+head_main = [
+    ell(HEAD_C, HEAD_R, HEAD_ROT),
+    ell((0, -14, 49), (15, 11, 11), rot(-15, 0, 0)),               # back of skull
+    ell((14, -28, 40), (7.5, 9, 7)),                               # cheeks
+    ell((-14, -28, 40), (7.5, 9, 7)),
+    ell((0, -36, 43.5), (13, 6.5, 6.5)),                           # snout / upper lip
+    ell((0, -34, 37.5), (12, 7.5, 5)),                             # chin
+]
+# angry V-shaped brow ridges: low at the centre, high at the outer ends
+BROWS = []
+for sx in (1, -1):
+    BROWS += [cap((sx * 3.5, -38.0, 52.2), (sx * 10.5, -35.5, 55.8), 3.6, 4.4),
+              cap((sx * 10.5, -35.5, 55.8), (sx * 17.0, -30.5, 57.0), 4.4, 3.8)]
+EYE_CS = [np.array([9.6, -35.8, 50.0], np.float32), np.array([-9.6, -35.8, 50.0], np.float32)]
+EYE_R = 3.6
+eyes = [sph(c, EYE_R) for c in EYE_CS]
+lids = [ell(c + [0, 0.8, 2.6], (4.6, 4.0, 2.8), rot(-25, 0, 0)) for c in EYE_CS]   # heavy upper lids
+MOUTH_Z = 40.6
+
+
+def mouth_z(x):
+    return MOUTH_Z - 0.018 * x * x          # down-turned grumpy mouth
+
+
+# ---- torso ----------------------------------------------------------------------------------------
+TORSO = ell((0, -2, 29), (20, 21, 18), rot(-20, 0, 0))
+torso_extra = [ell((0, -16, 27), (15.5, 10.5, 14)),               # chest/belly
+               ell((0, -14, 39), (14, 10, 9))]                     # neck
+
+# ---- arms -----------------------------------------------------------------------------------------
+POLE_X, POLE_Y, POLE_TOP, POLE_R = 47.0, -17.0, 71.0, 3.7
+# left arm (+X) raised, hand resting on top of the pole
+L_SH, L_EL, L_WR = (16, -6, 40), (31, -5, 63), (43, -13, 71)
+l_arm = [cap(L_SH, L_EL, 6.6, 5.4), cap(L_EL, L_WR, 5.4, 4.2),
+         ell((47, -17, 73.5), (6.4, 6.0, 3.8), rot(0, 10, 0))]
+l_fingers = []
+for tip in [(53.5, -22, 68.5), (49, -24, 68), (44, -23.5, 68.5)]:
+    base = np.array((47.5, -18.5, 73.5))
+    tip = np.array(tip, float)
+    mid = base + (tip - base) * 0.45 + np.array([0, 0, 1.8])
+    l_fingers += [cap(base, mid, 2.0, 1.8), cap(mid, tip, 1.8, 1.5), sph(tip, 1.9)]
+# right arm (-X) planted on the ground in front
+R_SH, R_EL, R_WR = (-16, -10, 37), (-27, -22, 22), (-25, -38, 5)
+r_arm = [cap(R_SH, R_EL, 6.6, 5.6), cap(R_EL, R_WR, 5.6, 4.4), ell((-26, -42, 2.8), (6, 7, 2.8))]
+FINGER_TIPS_R = [(-38, -50, 2.1), (-32, -55, 2.1), (-24, -56, 2.1), (-16, -51, 2.1)]
+r_fingers = []
+for t in FINGER_TIPS_R:
+    t = np.array(t, float)
+    r_fingers += [cap((-26, -45, 2.6), t, 2.1, 1.7), sph(t + [0, 0, 0.2], 2.3)]
+
+
+# ---- hind legs ------------------------------------------------------------------------------------
+def leg(hip, knee, ankle, foot_c, heel, tips, thigh_r=(9.5, 15, 9.5), thigh_rot=0):
+    hip, knee, ankle, foot_c, heel = [np.array(v, float) for v in (hip, knee, ankle, foot_c, heel)]
+    out = [ell((hip + knee) / 2, thigh_r, rot(0, 0, thigh_rot)), cap(knee, ankle, 6.0, 4.0),
+           ell(foot_c, (7, 7, 2.8))]
+    t_out = []
+    for t in tips:
+        t = np.array(t, float)
+        out.append(cap(heel, t, 2.1, 1.6))
+        t_out.append(sph(t + [0, 0, 0.2], 2.3))
+    return out, t_out
+
+
+r_leg, r_toes = leg((-14, 8, 16), (-40, 2, 16), (-38, 18, 5), (-48, 10, 2.6), (-48, 10, 2.6),
+                    [(-64, 2, 2.2), (-66, 10, 2.2), (-63, 18, 2.2), (-56, 23, 2.2)],
+                    thigh_r=(15, 9, 9), thigh_rot=-12)
+l_leg, l_toes = leg((14, 6, 16), (30, -4, 22), (30, 12, 5), (31, -6, 2.6), (31, -6, 2.6),
+                    [(41, -14, 2.2), (35, -21, 2.2), (27, -21, 2.2), (21, -16, 2.2)],
+                    thigh_r=(9, 14, 10), thigh_rot=40)
+TIPS = r_toes + l_toes + [p for p in l_fingers if isinstance(p, Prim)][2::3] + r_fingers[1::2]
+
+# ---- head bumps (rows of small warts on top) ---------------------------------------------------------
+bumps = []
+for (x, y) in [(-6, -27), (0, -28.5), (6, -27), (-9, -21), (-3, -22), (3, -22), (9, -21), (-5, -15), (5, -15), (0, -16)]:
+    # place on head top surface: find z by sampling the head ellipsoid
+    q = HEAD_ROT.T @ (np.array([x, y, 0.0]) - HEAD_C)
+    zz = np.linspace(40, 70, 300)
+    pts = np.c_[np.full(300, x), np.full(300, y), zz].astype(np.float32)
+    d = sunion(pts, head_main, 3.0)
+    ztop = zz[np.nonzero(d < 0)[0].max()] if (d < 0).any() else 55
+    bumps.append(sph((x, y, ztop - 0.6), 1.7))
+
+# ---- clothing ----------------------------------------------------------------------------------------
+VEST_BODY = ell((0, -1, 30), (22.6, 23.4, 20.5), rot(-20, 0, 0))
+COLLAR = ell((0, -8, 44), (17.5, 10, 6.5), rot(-30, 0, 0))     # stand-up collar behind the head
+VEST_FLAP = ell((-13, -14, 22), (10, 8, 13), rot(0, 0, -20))  # vest front panel hanging on its right side
+SASH = ell((0, -16.5, 27), (16.6, 11.4, 14.6))
+SASH_Z = 25.5
+
+# ---- props --------------------------------------------------------------------------------------------
+BELL_C = np.array((0, -40.5, 33.5), np.float32)
+bell = sph(BELL_C, 4.6)
+bell_slot = ell(BELL_C + [0, -2.5, -2.2], (3.2, 3.0, 0.5))
+bell_loop = cap((0, -38, 38.4), (0, -36, 37.0), 1.3)
+CIG_A, CIG_B = np.array((-6.5, -38.5, 40.2)), np.array((-17.5, -47, 39.5))
+cig = cap(CIG_A, CIG_B, 1.35, 1.35)
+pole = cap((POLE_X, POLE_Y, -2), (POLE_X, POLE_Y, POLE_TOP), POLE_R, POLE_R)
+pole_band = [np.array((POLE_X, POLE_Y, 58.0))]
+
+
+# ============================================================================ field assembly
+def fields(P):
+    g = {}
+    head = sunion(P, head_main, 3.0)
+    head = smin(head, sunion(P, BROWS, 1.0), 2.0)
+    head = smin(head, sunion(P, bumps, 0.5), 0.8)
+    body = sunion(P, [TORSO] + torso_extra, 5.0)
+    skin = smin(head, body, 5.0)
+    # eye sockets: lids blend into the head, eyeballs sit under them
+    lid = sunion(P, lids, 0.5)
+    skin = smin(skin, lid, 1.2)
+    # mouth groove
+    groove_slab = np.abs(P[:, 2] - mouth_z(P[:, 0])) - 0.55
+    groove = np.maximum(groove_slab, P[:, 1] - (-24.0))
+    skin = smax(skin, -np.maximum(groove, -(skin + 1.6)), 0.4)
+    limbs = sunion(P, l_arm + r_arm, 3.0)
+    limbs = smin(limbs, sunion(P, l_fingers, 1.0), 1.4)
+    limbs = smin(limbs, sunion(P, r_fingers, 1.0), 1.4)
+    legs = np.minimum(sunion(P, r_leg + r_toes, 2.0), sunion(P, l_leg + l_toes, 2.0))
+    limbs = np.minimum(limbs, legs)
+    g["skin"] = skin
+    g["limb"] = limbs
+    g["eye"] = sunion(P, eyes, 0)
+
+    vest = np.minimum(VEST_BODY(P), COLLAR(P))
+    vest = smin(vest, VEST_FLAP(P), 2.0)
+    open_front = np.maximum(np.abs(P[:, 0] + 2.5) - (8.5 + 0.10 * np.maximum(0, 36 - P[:, 2])), P[:, 1] - (-6.0))
+    vest = np.maximum(vest, -open_front)
+    vest = np.maximum(vest, P[:, 2] - 50.0)
+    vest = np.maximum(vest, -(P[:, 2] - 11.0))
+    g["navy"] = vest
+    g["sash"] = np.maximum(SASH(P), np.abs(P[:, 2] - SASH_Z) - 7.5)
+
+    g["gold"] = np.maximum(bell(P), -bell_slot(P))
+    g["gold"] = np.minimum(g["gold"], bell_loop(P))
+    g["cig"] = cig(P)
+    g["pole"] = pole(P)
+    g["_open_front"] = open_front
+    g["_groove"] = groove
+    return g
+
+
+SOLID_KEYS = ["skin", "limb", "eye", "navy", "sash", "gold", "cig", "pole"]
+
+
+def total(g, P):
+    d = smin(g["skin"], g["limb"], 2.5)
+    for k in SOLID_KEYS[2:]:
+        d = np.minimum(d, g[k])
+    return np.maximum(d, -P[:, 2])
+
+
+def label_vertices(V, N):
+    V = V.astype(np.float32)
+    g = fields(V)
+    D = np.stack([g[k] for k in SOLID_KEYS], 1)
+    lab = np.array(SOLID_KEYS, dtype=object)[np.argmin(D, 1)]
+    names = lab.copy()
+    remap = {"skin": "orange", "limb": "orange", "eye": "eye_yellow", "sash": "white", "cig": "cig"}
+    names = np.array([remap.get(n, n) for n in names], dtype=object)
+    skin_like = (lab == "skin") | (lab == "limb")
+    # --- purple markings ---
+    # limbs: purple on the upper / outer surfaces, orange underneath and on the finger/toe pads
+    tip_d = sunion(V, TIPS, 0)
+    up = N[:, 2] > 0.05
+    names[(lab == "limb") & up] = "purple"
+    names[(lab == "limb") & (tip_d < 0.6)] = "orange"
+    # orange band across the right forearm, like the figure
+    seg = np.array(R_WR) - np.array(R_EL)
+    t = (V - np.array(R_EL)) @ seg / (seg @ seg)
+    names[(lab == "limb") & (t > 0.35) & (t < 0.6) & (V[:, 0] < -15)] = "orange"
+    # head: purple rings around the eyes, under the brows, and lips
+    eye_d = sunion(V, eyes, 0)
+    names[skin_like & (eye_d < 2.0)] = "purple"
+    brow_d = sunion(V, BROWS, 0)
+    names[skin_like & (brow_d < 0.8) & (N[:, 2] < -0.25)] = "purple"
+    lip = skin_like & (np.abs(V[:, 2] - mouth_z(V[:, 0])) < 1.9) & (V[:, 1] < -27)
+    names[lip] = "purple"
+    names[skin_like & (g["_groove"] < 0.35)] = "mouth"
+    # eyes: half-shut look, slit pupil
+    for c in EYE_CS:
+        d = V - c
+        on = (lab == "eye") & (np.linalg.norm(d, axis=1) < EYE_R + 0.5)
+        look = np.array([0.25 * np.sign(c[0]), -1.0, 0.0])
+        look /= np.linalg.norm(look)
+        side = np.cross(look, [0, 0, 1.0])
+        pup = on & (d @ look > 2.6) & (np.abs(d @ side) < 0.6)
+        names[pup] = "pupil"
+    # vest trim
+    trim = (names == "navy") & (g["_open_front"] > -0.2) & (g["_open_front"] < 1.6)
+    names[trim] = "navy"
+    # cigarette: filter end near the mouth tan
+    names[(lab == "cig") & (np.linalg.norm(V - CIG_A, axis=1) < 3.0)] = "cig_tip"
+    # pole: darker band
+    names[(lab == "pole") & (np.abs(V[:, 2] - 58.0) < 0.8)] = "white"
+    return names
+
+# ============================================================================ meshing
+def build():
+    lo, hi = BOUNDS  # lo is off-grid so no grid node lands exactly on a cut plane
+    xs, ys, zs = [np.arange(lo[i], hi[i] + RES, RES, dtype=np.float32) for i in range(3)]
+    vol = np.empty((len(xs), len(ys), len(zs)), np.float32)
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    step = 6
+    for k0 in range(0, len(zs), step):
+        zc = zs[k0:k0 + step]
+        P = np.stack([np.repeat(X[..., None], len(zc), 2), np.repeat(Y[..., None], len(zc), 2),
+                      np.broadcast_to(zc, X.shape + (len(zc),))], -1).reshape(-1, 3)
+        vol[:, :, k0:k0 + len(zc)] = total(fields(P), P).reshape(len(xs), len(ys), len(zc))
+    vol[vol == 0] = 1e-6
+    v, f, _, _ = measure.marching_cubes(vol, 0.0, spacing=(RES, RES, RES))
+    v += lo
+    mesh = trimesh.Trimesh(v, f, process=True)
+    return largest(mesh)
+
+
+def largest(mesh):
+    """Keep the outer shell only (drops sliver triangles and any sealed internal voids)."""
+    parts = mesh.split(only_watertight=False)
+    mesh = max(parts, key=lambda p: len(p.faces))
+    trimesh.repair.fix_normals(mesh)
+    if mesh.volume < 0:
+        mesh.invert()
+    return mesh
+
+
+def main():
+    os.makedirs(os.path.join(OUT, "print"), exist_ok=True)
+    os.makedirs(os.path.join(OUT, "parts"), exist_ok=True)
+    mesh = build()
+    print("raw mesh", len(mesh.faces), "faces, watertight", mesh.is_watertight)
+    target = int(os.environ.get("FACES", 350000))
+    if len(mesh.faces) > target:
+        import fast_simplification
+        v, f = fast_simplification.simplify(mesh.vertices, mesh.faces, 1 - target / len(mesh.faces))
+        mesh = largest(trimesh.Trimesh(v, f, process=True))
+    print(f"print mesh {len(mesh.faces)} faces, watertight={mesh.is_watertight}, "
+          f"bodies={len(mesh.split(only_watertight=False))}, volume={mesh.volume / 1000:.1f} cm3")
+    ext = mesh.bounds[1] - mesh.bounds[0]
+    print(f"size {ext[0]:.1f} x {ext[1]:.1f} x {ext[2]:.1f} mm")
+    mesh.export(os.path.join(OUT, "print", "gamakichi.stl"))
+
+    # paint map: split faces by vertex label (majority)
+    names = label_vertices(mesh.vertices, mesh.vertex_normals)
+    fl = names[mesh.faces]
+    face_lab = np.where(fl[:, 1] == fl[:, 2], fl[:, 1], fl[:, 0])
+    manifest = []
+    for lab in sorted(set(face_lab)):
+        sub = mesh.submesh([np.nonzero(face_lab == lab)[0]], append=True)
+        fn = f"parts/gamakichi__{lab}.stl"
+        sub.export(os.path.join(OUT, fn))
+        hexcol = COL.get(lab, "#ff00ff")
+        manifest.append(dict(group="toad", name=lab, file=fn, color=hexcol))
+    json.dump(manifest, open(os.path.join(OUT, "parts.json"), "w"), indent=1)
+
+    # overhang check: faces pointing down steeper than 45 deg that are above the bed
+    n = mesh.face_normals
+    cz = mesh.triangles_center[:, 2]
+    over = (n[:, 2] < -0.7071) & (cz > 0.6)
+    oman = []
+    for name, m, c in [("ok", ~over, "#b9b4ad"), ("needs_support", over, "#e0342c")]:
+        sub = mesh.submesh([np.nonzero(m)[0]], append=True)
+        fn = f"parts/overhang__{name}.stl"
+        sub.export(os.path.join(OUT, fn))
+        oman.append(dict(group="toad", name=name, file=fn, color=c))
+    json.dump(oman, open(os.path.join(OUT, "overhang.json"), "w"), indent=1)
+    print(f"overhang faces: {over.mean() * 100:.1f}% of surface")
+
+
+if __name__ == "__main__":
+    main()
