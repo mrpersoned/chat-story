@@ -111,9 +111,9 @@ def sunion(P, prims, k):
 # ============================================================================ model
 COL = dict(
     orange="#ea7426", purple="#4a2a6e", navy="#22314a", white="#ece6d8", eye_yellow="#efd45c",
-    pupil="#1a1410", gold="#d6a92e", pole="#ecd2cf", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
+    pupil="#1a1410", emblem="#df7d6b", kanji="#1a1a1a", tympanum="#8b5546", gold="#d6a92e", pole="#ecd2cf", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
 )
-BOUNDS = (np.array([-75.137, -68.113, -1.371]), np.array([62, 40, 80]))
+BOUNDS = (np.array([-75.137, -68.113, -1.371]), np.array([62, 46, 80]))
 
 # ---- head ---------------------------------------------------------------------------------------
 HEAD_C = np.array([0.0, -24.0, 46.0], np.float32)
@@ -203,9 +203,39 @@ for (x, y) in [(-6, -27), (0, -28.5), (6, -27), (-9, -21), (-3, -22), (3, -22), 
     bumps.append(sph((x, y, ztop - 0.6), 1.7))
 
 # ---- clothing ----------------------------------------------------------------------------------------
-VEST_BODY = ell((0, -1, 30), (22.6, 23.4, 20.5), rot(-20, 0, 0))
-COLLAR = ell((0, -8, 44), (17.5, 10, 6.5), rot(-30, 0, 0))     # stand-up collar behind the head
-VEST_FLAP = ell((-13, -14, 22), (10, 8, 13), rot(0, 0, -20))  # vest front panel hanging on its right side
+VEST_BODY = ell((0, -1, 30.5), (23.2, 23.8, 21), rot(-20, 0, 0))     # shoulders / upper vest
+COLLAR = ell((0, -8, 44), (17.5, 10, 6.5), rot(-30, 0, 0))             # stand-up collar behind the head
+VEST_T = 1.9                                                           # cloth thickness (mm)
+# front panels hanging straight down beside the chest, standing off the body
+FRONT_PANELS = [cap((sx * 15.5, -16, 40), (sx * 18.5, -20.5, 13), 5.0, 6.8, flat=0.55) for sx in (-1, 1)]
+
+
+def _cape(P):
+    """The draped part of the vest: a curved sheet that wraps the body from the shoulders and
+    flares out and away from it toward the hem, with soft folds that deepen toward the bottom."""
+    z_top, z_bot = 37.0, 8.0
+    s = np.clip((z_top - P[:, 2]) / (z_top - z_bot), 0, 1)      # 0 at the shoulders .. 1 at the hem
+    s2 = s ** 1.3
+    cx, cy = 0.0, 1.0 + 7.0 * s2                                  # hem swings back, away from the body
+    a = 17.5 + 11.0 * s2                                          # half-width
+    b = 16.0 + 11.0 * s2                                          # half-depth
+    qx, qy = P[:, 0] - cx, P[:, 1] - cy
+    k0 = np.hypot(qx / a, qy / b)
+    k1 = np.hypot(qx / (a * a), qy / (b * b))
+    d = k0 * (k0 - 1.0) / np.maximum(k1, 1e-6)
+    th = np.arctan2(qy, qx)
+    amp = 1.9 * np.clip(s - 0.2, 0, 1) / 0.8
+    folds = np.sin(th * 9 + 0.7) + 0.35 * np.sin(th * 23 + 1.3)
+    d = d - amp * folds
+    return np.maximum(d, P[:, 2] - z_top)
+
+
+CAPE = Prim(_cape, (0, 4, 24), 45)
+
+
+def hem_z(x):
+    return 9.5 + 1.3 * np.sin(x * 0.21 + 0.4) + 0.5 * np.sin(x * 0.57)
+
 SASH = ell((0, -16.5, 27), (16.6, 11.4, 14.6))
 SASH_Z = 25.5
 
@@ -218,6 +248,45 @@ CIG_A, CIG_B = np.array((-6.5, -38.5, 40.2)), np.array((-17.5, -47, 39.5))
 cig = cap(CIG_A, CIG_B, 1.35, 1.35)
 pole = cap((POLE_X, POLE_Y, -2), (POLE_X, POLE_Y, POLE_TOP), POLE_R, POLE_R)
 pole_band = [np.array((POLE_X, POLE_Y, 58.0))]
+
+
+# ---- ear drums (tympana) behind the eyes ---------------------------------------------------
+TYMP_CS = [np.array((sx * 17.6, -27.0, 50.0), np.float32) for sx in (1, -1)]
+TYMPANA = [ell(c, (1.6, 4.0, 4.0), rot(0, 0, float(np.sign(c[0])) * 28)) for c in TYMP_CS]
+
+# ---- back emblem ----------------------------------------------------------------------------------
+EMB_C = np.array((0.0, 0.0, 35.0))
+EMB_R = 9.0
+GLYPH_SCALE = 0.86
+
+
+def make_glyph_sdf():
+    """2-D signed distance (mm) of the kanji glyph, on the x/z plane of the back emblem."""
+    from matplotlib.textpath import TextPath
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.path import Path
+    font = FontProperties(fname="/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc")
+    tp = TextPath((0, 0), "蝦", size=14.0, prop=font)
+    ext = tp.get_extents()
+    n, span = 400, 16.0
+    xs = np.linspace(-span / 2, span / 2, n)
+    X, Z = np.meshgrid(xs, xs, indexing="xy")
+    pts = np.c_[X.ravel() + ext.x0 + ext.width / 2, Z.ravel() + ext.y0 + ext.height / 2]
+    inside = np.zeros(len(pts), bool)
+    for poly in tp.to_polygons():
+        inside ^= Path(poly).contains_points(pts)  # even-odd
+    inside = inside.reshape(n, n)
+    px = span / (n - 1)
+    sd = (ndimage.distance_transform_edt(~inside) - ndimage.distance_transform_edt(inside)) * px
+
+    def f(x, z):  # x mirrored because we look at the back from behind (+Y)
+        ix = np.clip(((-x) + span / 2) / px, 0, n - 1)
+        iz = np.clip((z + span / 2) / px, 0, n - 1)
+        return ndimage.map_coordinates(sd, [iz, ix], order=1, mode="nearest")
+    return f
+
+
+GLYPH = make_glyph_sdf()
 
 
 # ============================================================================ field assembly
@@ -244,13 +313,25 @@ def fields(P):
     g["limb"] = limbs
     g["eye"] = sunion(P, eyes, 0)
 
-    vest = np.minimum(VEST_BODY(P), COLLAR(P))
-    vest = smin(vest, VEST_FLAP(P), 2.0)
-    open_front = np.maximum(np.abs(P[:, 0] + 2.5) - (8.5 + 0.10 * np.maximum(0, 36 - P[:, 2])), P[:, 1] - (-6.0))
-    vest = np.maximum(vest, -open_front)
-    vest = np.maximum(vest, P[:, 2] - 50.0)
-    vest = np.maximum(vest, -(P[:, 2] - 11.0))
+    # outer envelope of the garment
+    env = smin(VEST_BODY(P), CAPE(P), 6.0)
+    env = np.minimum(env, COLLAR(P))
+    open_front = np.maximum(np.abs(P[:, 0]) - (9.5 + 0.22 * np.maximum(0, 38 - P[:, 2])), P[:, 1] - (-6.0))
+    env = np.maximum(env, -open_front)
+    env = np.maximum(env, P[:, 2] - 50.0)
+    # cloth shell: VEST_T thick, but solid where it lies on the body (no hairline gaps to the skin)
+    near_body = body - 2.5
+    vest = np.maximum(env, np.minimum(-(env + VEST_T), near_body))
+    vest = np.maximum(vest, hem_z(P[:, 0]) - P[:, 2])          # open, wavy hem
     g["navy"] = vest
+    # raised emblem disc + kanji on the back of the cape (projected along +Y)
+    rr = np.hypot(P[:, 0] - EMB_C[0], P[:, 2] - EMB_C[2])
+    back = P[:, 1] > 12
+    disc = np.where(back, np.maximum(env - 0.8, rr - EMB_R), 1e3)
+    gl = GLYPH((P[:, 0] - EMB_C[0]) / GLYPH_SCALE, (P[:, 2] - EMB_C[2]) / GLYPH_SCALE) * GLYPH_SCALE
+    g["emblem"] = np.maximum(disc, np.minimum(-(env + VEST_T), near_body))
+    g["kanji"] = np.where(back, np.maximum(env - 1.4, np.maximum(gl, rr - (EMB_R - 0.8))), 1e3)
+    g["tympanum"] = sunion(P, TYMPANA, 0)
     g["sash"] = np.maximum(SASH(P), np.abs(P[:, 2] - SASH_Z) - 7.5)
 
     g["gold"] = np.maximum(bell(P), -bell_slot(P))
@@ -262,7 +343,7 @@ def fields(P):
     return g
 
 
-SOLID_KEYS = ["skin", "limb", "eye", "navy", "sash", "gold", "cig", "pole"]
+SOLID_KEYS = ["skin", "limb", "eye", "navy", "emblem", "kanji", "tympanum", "sash", "gold", "cig", "pole"]
 
 
 def total(g, P):
@@ -306,8 +387,12 @@ def label_vertices(V, N):
         look = np.array([0.25 * np.sign(c[0]), -1.0, 0.0])
         look /= np.linalg.norm(look)
         side = np.cross(look, [0, 0, 1.0])
-        pup = on & (d @ look > 2.6) & (np.abs(d @ side) < 0.6)
+        pup = on & (d @ look > 2.2) & (np.abs(d[:, 2]) < 0.55) & (np.abs(d @ side) < 2.0)
         names[pup] = "pupil"
+    # ear-drum slit
+    for c in TYMP_CS:
+        on = (lab == "tympanum") & (np.abs(V[:, 1] - c[1]) < 0.45) & (np.abs(V[:, 2] - c[2]) < 2.6)
+        names[on] = "mouth"
     # vest trim
     trim = (names == "navy") & (g["_open_front"] > -0.2) & (g["_open_front"] < 1.6)
     names[trim] = "navy"
