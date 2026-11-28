@@ -393,15 +393,20 @@ def collar_sdf(P):
     return smax(ring, np.abs(z - 29.2) - 2.0, 0.6)
 
 
+NECK_R = 6.6  # same as the collar's outer radius, so the neck rises flush with no indent
+
+
 def neck(P):
-    return capsule(P, (0, -3.0, 26.0), NECK_PIVOT + np.array([0, 0.5, 3.0]), 4.3)
+    """Straight column flush with the collar, running up into the head (no waist/ledge)."""
+    x, y, z = P
+    rho = length(x / 1.05, y + 3.0)
+    return smax(rho - NECK_R, np.maximum(27.0 - z, z - 42.0), 0.5)
 
 
 def shirt(P):
+    """White shirt strip just above the collar, inlaid flush in the neck column."""
     x, y, z = P
-    rho = length(x / 1.05, y + 3.0)
-    ring = np.abs(rho - 4.75) - 0.4
-    return smax(ring, np.abs(z - 30.0) - 2.0, 0.3)
+    return np.maximum(shell(neck(P), -0.6, 0.05), np.abs(z - 31.55) - 0.35)
 
 
 def hands(P):
@@ -484,7 +489,7 @@ def fields(P):
     F["dark_trim"] = union(F["dark_trim"], sleeve_trim, pant_trim, collar_trim, placket)
 
     F["shirt"] = shirt(P)
-    F["skin"] = union(skin_head_carved, neck(P), hands(P))
+    F["skin"] = union(smin(skin_head_carved, neck(P), 2.5), hands(P))
     upper, sole = shoes(P)
     F["shoe"] = upper
     F["sole"] = sole
