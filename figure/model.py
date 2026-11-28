@@ -174,43 +174,11 @@ def hair_spikes():
         b = surf + L * tipdir
         s.append((a, b, r1, r2))
 
-    # crown cowlick: a few spikes flicking upward
-    s.append((HAIR_C + np.array([0, -2, 13]), HAIR_C + np.array([1.5, -6.5, 24.0]), 4.6, 0.4))
-    s.append((HAIR_C + np.array([-5, 1, 13]), HAIR_C + np.array([-9.0, 0.5, 21.5]), 4.2, 0.4))
-    s.append((HAIR_C + np.array([5, 2, 13]), HAIR_C + np.array([8.5, 4.5, 21.5]), 4.0, 0.4))
-    s.append((HAIR_C + np.array([0, 5, 13]), HAIR_C + np.array([-1.0, 9.5, 20.5]), 3.8, 0.4))
-
-    # upper ring - chunky locks pointing out and down
-    for az in (40, 85, 130, 180, 230, 275, 320):
-        radial(az, 50, 7.5, 5.0, 0.8, out=0.9, sink=0.7)
-    for az in (105, 155, 205, 255):
-        radial(az, 32, 8.0, 4.8, 1.0, out=0.85, sink=0.72)
-    # middle ring - sides and back, pointing down (clips sit at az = +-90)
-    for az in (125, 152, 180, 208, 235):
-        radial(az, 12, 8.5, 4.8, 1.5, out=0.75, sink=0.74)
-    for az in (60, 300):
-        radial(az, 22, 6.5, 4.2, 1.0, out=0.8)
-    # over the ears, partly covering them
-    for az in (112, 248):
-        radial(az, 0, 8.0, 4.2, 2.2, out=0.6, r2=0.4)
-    # lower back - layered downward spikes tapering to the nape, close to the neck
-    for az in (138, 160, 180, 200, 222):
-        d = _dir(az, -10)
-        a = HAIR_C + 0.78 * HAIR_R * d
-        b = HAIR_C + HAIR_R * d * np.array([0.68, 0.82, 1.0]) + np.array([0, 0, -10.5])
-        s.append((a, b, 4.3, 0.35))
-    for az in (168, 192):
-        d = _dir(az, -28)
-        a = HAIR_C + 0.72 * HAIR_R * d
-        b = HAIR_C + HAIR_R * d * np.array([0.5, 0.6, 1.0]) + np.array([0, 0, -7.5])
-        s.append((a, b, 3.6, 0.35))
-
-    # bangs: sharp locks over the forehead
-    for x0, ztip in ((-10.5, 6.6), (-6.2, 6.0), (-1.8, 7.2), (2.6, 6.2), (7.0, 6.8), (11.0, 6.4)):
-        xt = x0 * 1.05
-        a = np.array([x0 * 0.85, 9.0, 13.0])
-        b = np.array([xt, surface_y(xt, ztip) + 1.3, ztip])
-        s.append((a, b, 3.9, 0.35))
+    # crown cowlick: a few short spikes flicking upward
+    s.append((HAIR_C + np.array([0, -3, 14]), HAIR_C + np.array([1.0, -6.5, 22.0]), 3.8, 0.4))
+    s.append((HAIR_C + np.array([-4, 0, 14.5]), HAIR_C + np.array([-7.0, -0.5, 21.0]), 3.2, 0.4))
+    s.append((HAIR_C + np.array([4, 1, 14.5]), HAIR_C + np.array([6.5, 3.0, 20.5]), 3.2, 0.4))
+    # (the bangs over the forehead are flat triangular spikes, see bang_shapes())
     # two longer locks framing the face down to cheek level
     for sx in (-1, 1):
         a = np.array([sx * 12.0, 7.5, 8.0])
@@ -225,18 +193,115 @@ def hair_spikes():
 SPIKES = hair_spikes()
 
 
+# Flat locks lying on the hair volume like overlapping shingles, points facing down.
+# (centre azimuth, root elevation, tip elevation, half width at root [mm], tip sideways lean [mm], max height [mm])
+# azimuth 0 = face, +-90 = sides, 180 = back of the head.
+LOCKS = []
+for _az in range(0, 360, 45):                       # row 1: crown, all around
+    _front = min(_az, 360 - _az) < 50
+    LOCKS.append((_az, 80, 48 if _front else 28, 8.5, 1.0, 2.3))
+for _az in range(68, 300, 33):                      # row 2: sides and back
+    LOCKS.append((_az + 0.0, 46, 0, 8.0, 1.5 if _az < 180 else -1.5, 2.7))
+for _az in (112, 140, 165, 195, 220, 248):          # row 3: lower back, tapering to the nape
+    LOCKS.append((_az, 14, -50 if 130 < _az < 230 else -30, 7.2, 0.0, 2.8))
+LOCK_R = float(np.mean(HAIR_R))
+
+
+def hair_locks(H):
+    x, y, z = H
+    qx, qy, qz = x - HAIR_C[0], y - HAIR_C[1], z - HAIR_C[2]
+    r = length(qx, qy, qz)
+    az = np.degrees(np.arctan2(qx, qy))
+    el = np.degrees(np.arcsin(np.clip(qz / np.maximum(r, 1e-6), -1, 1)))
+    base = ellipsoid(H, HAIR_C, HAIR_R)
+    ce = np.cos(np.radians(np.clip(el, -80, 80)))
+    k = np.radians(LOCK_R)
+    out = None
+    for az0, el_root, el_tip, hw, lean, hmax in LOCKS:
+        daz = (az - az0 + 180.0) % 360.0 - 180.0
+        u = daz * k * ce
+        v = (el - el_tip) * k
+        L = (el_root - el_tip) * k
+        tri = _tri2(u, v, (-hw, L), (hw, L), (lean, 0.0))
+        bulge = _tri2(u, v, (-hw * 0.95, L), (hw * 0.95, L), (lean * 0.5, 0.45 * L)) - 0.4
+        tri = np.minimum(tri, bulge)
+        # shingle profile: thin at the root (tucked under the row above), thickest near the
+        # lower edge, domed across the width and tapering into the point
+        s = np.clip(1.0 - v / L, 0.0, 1.0)
+        h = hmax * (0.12 + 0.88 * s ** 0.7) * np.sqrt(np.clip(-tri / 2.0, 0.12, 1.0))
+        lock = np.maximum(tri, base - h)
+        out = lock if out is None else np.minimum(out, lock)
+    return out
+
+
 def hair(H):
     x, y, z = H
     d = ellipsoid(H, HAIR_C, HAIR_R)
     # carve the face opening (below the hairline, in front)
-    face_cut = ellipsoid(H, (0, 19.0, -6.5), (15.0, 13.0, 15.5))
+    face_cut = ellipsoid(H, (0, 19.0, -3.0), (16.5, 14.0, 16.5))
     d = np.maximum(d, -face_cut)
     # hair stops above the jaw at the sides, lower at the back
     lower = (-6.0 + 0.2 * np.minimum(y, 0.0)) - z
     d = np.maximum(d, lower)
+    locks = hair_locks(H)
+    # keep the locks out of the face opening, and leave room for the antenna clips
+    locks = np.maximum(locks, -np.maximum(face_cut, -(y - 3.0)))
+    xa = np.abs(x)
+    locks = np.maximum(locks, -sphere((xa, y, z), CLIP_C, 4.2))
+    d = np.minimum(d, locks)
     for a, b, r1, r2 in SPIKES:
         d = smin(d, round_cone(H, a, b, r1, r2), 0.7)
     return d
+
+
+# bangs: (root x, half width at the root, tip x, tip z) in the head-local (x, z) plane.
+# Roots overlap under the hair so the visible edge is a zigzag of sharp points.
+BANGS = [
+    (-13.6, 3.9, -14.6, 6.4),
+    (-9.2, 3.7, -9.6, 5.0),
+    (-4.6, 3.6, -4.6, 5.9),
+    (0.0, 3.6, 0.3, 4.7),
+    (4.6, 3.6, 5.1, 5.6),
+    (9.2, 3.7, 9.8, 5.0),
+    (13.6, 3.9, 14.8, 6.6),
+]
+BANG_ROOT_Z = 17.0
+
+
+def _tri2(u, v, p0, p1, p2):
+    """Signed distance (exact inside, edge distance outside) to a 2D triangle."""
+    pts = [np.asarray(p, float) for p in (p0, p1, p2)]
+    d = None
+    for i in range(3):
+        a, b = pts[i], pts[(i + 1) % 3]
+        e = b - a
+        n = np.array([e[1], -e[0]]) / np.linalg.norm(e)
+        c = pts[(i + 2) % 3]
+        if (c - a).dot(n) > 0:  # make n point outward
+            n = -n
+        di = (u - a[0]) * n[0] + (v - a[1]) * n[1]
+        d = di if d is None else np.maximum(d, di)
+    return d
+
+
+def bang_shapes(H):
+    x, y, z = H
+    d = None
+    for xr, hw, xt, zt in BANGS:
+        # slightly convex sides: union of two triangles with a bent mid-point
+        mid_z = 0.5 * (BANG_ROOT_Z + zt)
+        mid_x = 0.5 * (xr + xt)
+        t = _tri2(x, z, (xr - hw, BANG_ROOT_Z), (xr + hw, BANG_ROOT_Z), (xt, zt))
+        t2 = _tri2(x, z, (xr - hw * 0.95, BANG_ROOT_Z), (xr + hw * 0.95, BANG_ROOT_Z),
+                   (mid_x, mid_z - 1.0))
+        t = np.minimum(t, t2 - 0.25)
+        d = t if d is None else np.minimum(d, t)
+    return d
+
+
+def bang_thickness(z):
+    """Bangs are thick at the root (merging into the hair volume) and thin at the tips."""
+    return np.clip(1.1 + 0.5 * (z - 5.0), 1.1, 6.0)
 
 
 # ---------------------------------------------------------- antenna clips
@@ -390,7 +455,12 @@ def fields(P):
     )
     F["lens"] = relief(lens_shape(H), 0.7)
     F["frame"] = union(relief(frame_shape(H), 1.25), temple_arms(H))
-    F["hair"] = union(hair(H), relief(brow_shape(H), 0.55))
+    bsd = bang_shapes(H)
+    # domed cross-section: full thickness along each spike's centre, thinning at its edges
+    dome = np.sqrt(np.clip(-bsd / 1.8, 0.2, 1.0))
+    bangs = np.maximum(np.maximum(bsd, front),
+                       np.maximum(d_skin_head - bang_thickness(H[2]) * dome, -0.8 - d_skin_head))
+    F["hair"] = union(hair(H), bangs, relief(brow_shape(H), 0.55))
 
     clip, teal, stalk, ball, shine = clip_parts(H)
     F["teal"] = teal
