@@ -386,27 +386,25 @@ def body_uniform(P):
     return d, (legs, farm)
 
 
+COLLAR_TOP = 31.2
+
+
 def collar_sdf(P):
+    """Solid stand-up collar with a flat, level top (no ring gap around the neck)."""
     x, y, z = P
     rho = length(x / 1.05, y + 3.0)
-    ring = np.abs(rho - 5.6) - 1.0
-    return smax(ring, np.abs(z - 29.2) - 2.0, 0.6)
-
-
-NECK_R = 6.6  # same as the collar's outer radius, so the neck rises flush with no indent
+    return np.maximum(rho - 6.6, np.maximum(z - COLLAR_TOP, 27.2 - z))
 
 
 def neck(P):
-    """Straight column flush with the collar, running up into the head (no waist/ledge)."""
-    x, y, z = P
-    rho = length(x / 1.05, y + 3.0)
-    return smax(rho - NECK_R, np.maximum(27.0 - z, z - 42.0), 0.5)
+    return capsule(P, (0, -3.0, 26.0), NECK_PIVOT + np.array([0, 0.5, 3.0]), 4.3)
 
 
 def shirt(P):
-    """White shirt strip just above the collar, inlaid flush in the neck column."""
+    """White shirt strip: a flush ring set into the flat collar top, around the neck."""
     x, y, z = P
-    return np.maximum(shell(neck(P), -0.6, 0.05), np.abs(z - 31.55) - 0.35)
+    rho = length(x / 1.05, y + 3.0)
+    return np.maximum(np.maximum(rho - 5.2, z - COLLAR_TOP), COLLAR_TOP - 0.6 - z)
 
 
 def hands(P):
@@ -483,13 +481,14 @@ def fields(P):
     sleeve_trim = np.maximum(sleeve_bands, shell(farm, -0.8, 0.3))
     hem_bands = np.minimum(np.abs(z - 8.2) - 0.35, np.abs(z - 9.6) - 0.35)
     pant_trim = np.maximum(np.maximum(hem_bands, shell(legs, -0.8, 0.3)), z - 11.0)
-    collar_trim = np.maximum(collar_sdf(P) - 0.25, -(z - 30.8))
+    collar_trim = np.maximum(collar_sdf(P), np.maximum(COLLAR_TOP - 0.5 - z,
+                             6.0 - length(x / 1.05, y + 3.0)))  # flush dark edge
     placket = np.maximum(np.maximum(np.abs(x) - 0.55, shell(uni, -0.8, 0.35)), np.maximum(z - 27.5, 6.0 - z))
     placket = np.maximum(placket, -(y + 0.5))
     F["dark_trim"] = union(F["dark_trim"], sleeve_trim, pant_trim, collar_trim, placket)
 
     F["shirt"] = shirt(P)
-    F["skin"] = union(smin(skin_head_carved, neck(P), 2.5), hands(P))
+    F["skin"] = union(skin_head_carved, neck(P), hands(P))
     upper, sole = shoes(P)
     F["shoe"] = upper
     F["sole"] = sole
