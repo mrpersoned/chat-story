@@ -19,6 +19,8 @@ const views = [
   ['13_emblem_closeup', 'parts.json', { cam: [0, 190, 40], target: [0, 20, 30], fov: 22 }],
   ['14_right_hind_foot', 'parts.json', { cam: [-150, -90, 70], target: [-55, 10, 3], fov: 24 }],
   ['15_left_hind_foot', 'parts.json', { cam: [90, -130, 70], target: [30, -14, 3], fov: 24 }],
+  ['16_neck_cord_bell', 'parts.json', { cam: [30, -190, 40], target: [0, -30, 32], fov: 20 }],
+  ['17_neck_cord_side', 'parts.json', { cam: [-180, -90, 45], target: [0, -24, 34], fov: 22 }],
   ['09_overhang_check_front', 'overhang.json', { cam: [200, -260, 60], target: T, fov: 26 }],
   ['10_overhang_check_below', 'overhang.json', { cam: [120, -160, -20], target: [-5, -10, 30], fov: 32, hideTable: true }],
 ];

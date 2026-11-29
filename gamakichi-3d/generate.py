@@ -1,5 +1,5 @@
 """
-Crouching orange toad (purple markings, open navy vest, gold bell, cigarette, leaning on a tall pole)
+Crouching orange toad (purple markings, open navy vest, gold bell on a neck cord, cigarette, leaning on a tall pole)
 as a 3D-printable figure.
 
 Modelled as a signed-distance field (smoothly blended primitives), meshed with marching cubes.
@@ -111,7 +111,7 @@ def sunion(P, prims, k):
 # ============================================================================ model
 COL = dict(
     orange="#ea7426", purple="#4a2a6e", navy="#22314a", white="#ece6d8", eye_yellow="#efd45c",
-    pupil="#1a1410", emblem="#df7d6b", kanji="#1a1a1a", tympanum="#8b5546", gold="#d6a92e", pole="#ecd2cf", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
+    pupil="#1a1410", emblem="#df7d6b", kanji="#1a1a1a", tympanum="#8b5546", gold="#d6a92e", pole="#ecd2cf", cord="#3a2216", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
 )
 BOUNDS = (np.array([-85.137, -68.113, -1.371]), np.array([62, 46, 80]))
 
@@ -311,10 +311,32 @@ SASH = ell((0, -16.5, 27), (16.6, 11.4, 14.6))
 SASH_Z = 25.5
 
 # ---- props --------------------------------------------------------------------------------------------
-BELL_C = np.array((0, -40.5, 33.5), np.float32)
+# neck cord: a thin cord wrapped around the neck (tucked in the crease under the chin at the front,
+# rising toward the back of the neck), with the bell hanging from it on a small loop
+CORD_R = 1.2
+
+
+def neck_cord(n=64, z_front=29.2, z_back=40.0, c=(0.0, -16.0)):
+    def skin(P):
+        return smin(sunion(P, head_main, 3.0), sunion(P, [TORSO] + torso_extra, 5.0), 5.0)
+    pts = []
+    rs = np.linspace(0, 40, 800)
+    for th in np.linspace(0, 2 * np.pi, n, endpoint=False):
+        dxy = np.array([np.sin(th), -np.cos(th)])            # th=0 points to the front (-Y)
+        z = z_front + (z_back - z_front) * (1 - np.cos(th)) / 2
+        P = np.c_[c[0] + rs * dxy[0], c[1] + rs * dxy[1], np.full_like(rs, z)].astype(np.float32)
+        out = np.nonzero(skin(P) > 0)[0][0]                   # first exit from the body along the ray
+        r = rs[out] + CORD_R * 0.35                           # sit on the skin, slightly sunk in
+        pts.append((c[0] + r * dxy[0], c[1] + r * dxy[1], z))
+    pts = np.array(pts)
+    return [cap(pts[i], pts[(i + 1) % n], CORD_R) for i in range(n)], pts[0]
+
+
+CORD, CORD_FRONT = neck_cord()
+BELL_C = np.array((0, CORD_FRONT[1] - 3.4, CORD_FRONT[2] - 5.4), np.float32)
 bell = sph(BELL_C, 4.6)
 bell_slot = ell(BELL_C + [0, -2.5, -2.2], (3.2, 3.0, 0.5))
-bell_loop = cap((0, -38, 38.4), (0, -36, 37.0), 1.3)
+bell_loop = cap(CORD_FRONT + [0, -0.6, -0.4], BELL_C + [0, -0.4, 4.0], 1.1)
 CIG_A, CIG_B = np.array((-6.5, -38.5, 40.2)), np.array((-17.5, -47, 39.5))
 cig = cap(CIG_A, CIG_B, 1.35, 1.35)
 pole = cap((POLE_X, POLE_Y, -2), (POLE_X, POLE_Y, POLE_TOP), POLE_R, POLE_R)
@@ -412,6 +434,7 @@ def fields(P):
 
     g["gold"] = np.maximum(bell(P), -bell_slot(P))
     g["gold"] = np.minimum(g["gold"], bell_loop(P))
+    g["cord"] = sunion(P, CORD, 0)
     g["cig"] = cig(P)
     g["pole"] = pole(P)
     g["_open_front"] = open_front
@@ -419,7 +442,7 @@ def fields(P):
     return g
 
 
-SOLID_KEYS = ["skin", "limb", "eye", "navy", "emblem", "kanji", "tympanum", "sash", "gold", "cig", "pole"]
+SOLID_KEYS = ["skin", "limb", "eye", "navy", "emblem", "kanji", "tympanum", "sash", "gold", "cig", "pole", "cord"]
 
 
 def total(g, P):
