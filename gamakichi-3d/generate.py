@@ -113,7 +113,7 @@ COL = dict(
     orange="#ea7426", purple="#4a2a6e", navy="#22314a", white="#ece6d8", eye_yellow="#efd45c",
     pupil="#1a1410", emblem="#df7d6b", kanji="#1a1a1a", tympanum="#8b5546", gold="#d6a92e", pole="#ecd2cf", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
 )
-BOUNDS = (np.array([-75.137, -68.113, -1.371]), np.array([62, 46, 80]))
+BOUNDS = (np.array([-85.137, -68.113, -1.371]), np.array([62, 46, 80]))
 
 # ---- head ---------------------------------------------------------------------------------------
 HEAD_C = np.array([0.0, -24.0, 46.0], np.float32)
@@ -171,24 +171,95 @@ for t in FINGER_TIPS_R:
 
 
 # ---- hind legs ------------------------------------------------------------------------------------
-def leg(hip, knee, ankle, foot_c, heel, tips, thigh_r=(9.5, 15, 9.5), thigh_rot=0):
-    hip, knee, ankle, foot_c, heel = [np.array(v, float) for v in (hip, knee, ankle, foot_c, heel)]
+def fcap(a, b, ra, rb, zs=0.62):
+    """Tapered capsule squashed vertically (zs<1): a flat, wide toe that lies on the ground."""
+    a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
+    ba = b - a
+    L2 = float(ba @ ba)
+
+    def f(P):
+        pa = P - a
+        h = np.clip(pa @ ba / L2, 0, 1)
+        v = pa - np.outer(h, ba)
+        v[:, 2] /= zs
+        return (np.linalg.norm(v, axis=1) - (ra + (rb - ra) * h)) * zs
+    return Prim(f, (a + b) / 2, np.sqrt(L2) / 2 + max(ra, rb))
+
+
+def web(h, a, b, thick=1.8, scallop=0.4):
+    """Thin webbing membrane lying on the ground, filling the triangle heel-a-b (xy), with a
+    concave scalloped free edge between the two toes."""
+    h, a, b = [np.asarray(v, np.float32)[:2] for v in (h, a, b)]
+    m = (a + b) / 2
+    out = m - h
+    out /= np.linalg.norm(out)
+    sc_r = np.linalg.norm(a - b) * 0.62
+    sc_c = m + out * sc_r * (1.0 - scallop)          # circle that bites the scallop out of the edge
+    tri = [h, a, b]
+
+    def f(P):
+        p = P[:, :2]
+        # 2-D signed distance to the triangle
+        d = np.full(len(p), np.inf, np.float32)
+        s = np.ones(len(p), np.float32)
+        for i in range(3):
+            e = tri[(i + 1) % 3] - tri[i]
+            w = p - tri[i]
+            t = np.clip(w @ e / (e @ e), 0, 1)
+            d = np.minimum(d, np.linalg.norm(w - np.outer(t, e), axis=1))
+        c = [(p - tri[i])[:, 0] * (tri[(i + 1) % 3] - tri[i])[1] - (p - tri[i])[:, 1] * (tri[(i + 1) % 3] - tri[i])[0]
+             for i in range(3)]
+        inside = ((c[0] >= 0) & (c[1] >= 0) & (c[2] >= 0)) | ((c[0] <= 0) & (c[1] <= 0) & (c[2] <= 0))
+        d2 = np.where(inside, -d, d)
+        d2 = np.maximum(d2, -(np.linalg.norm(p - sc_c, axis=1) - sc_r))
+        return np.maximum(d2, np.abs(P[:, 2] - thick / 2) - thick / 2)
+    c3 = np.r_[(h + a + b) / 3, thick / 2]
+    return Prim(f, c3, max(np.linalg.norm(v - c3[:2]) for v in tri) + 1)
+
+
+FOOT_TOES = []   # (base, tip, width) per hind toe, for the purple stripe paint
+
+
+def webbed_foot(heel, heading, spread, lengths):
+    """Long splayed webbed hind foot: flat toes fanning out from the heel, a scalloped web
+    between each pair, slightly raised rounded toe pads. heading/spread in degrees (xy plane)."""
+    heel = np.array(heel, float)
+    toes, webs, pads, knuckles = [], [], [], []
+    n = len(lengths)
+    for i, L in enumerate(lengths):
+        ang = np.radians(heading + spread * (i / (n - 1) - 0.5))
+        d = np.array([np.cos(ang), np.sin(ang), 0.0])
+        curl = np.radians(6 * (i / (n - 1) - 0.5))      # outer toes bend a little further out
+        d2 = np.array([np.cos(ang + curl), np.sin(ang + curl), 0.0])
+        base = heel + d * 3.0 + [0, 0, 1.9 - heel[2]]
+        knuck = heel + d * L * 0.6 + [0, 0, 1.55 - heel[2]]
+        tip = knuck + d2 * L * 0.4 + [0, 0, 0.15]
+        toes += [fcap(base, knuck, 3.7, 2.9), fcap(knuck, tip, 2.9, 1.1)]   # tapers to a point
+        pads.append(sph(tip, 0.9))                                          # blunt tip (printable)
+        knuckles.append(knuck + d2 * L * 0.4 * 0.7)                        # web reaches ~4/5 of the toe
+        FOOT_TOES.append((base, tip, 3.4, heel))
+    for i in range(n - 1):
+        webs.append(web(heel, knuckles[i], knuckles[i + 1]))
+    sole = ell(heel + [0, 0, 2.6 - heel[2]], (7.0, 7.0, 3.0))
+    return [sole] + toes, webs, pads
+
+
+def leg(hip, knee, ankle, heel, heading, spread, lengths, thigh_r=(9.5, 15, 9.5), thigh_rot=0):
+    hip, knee, ankle = [np.array(v, float) for v in (hip, knee, ankle)]
+    toes, webs, pads = webbed_foot(heel, heading, spread, lengths)
+    heel = np.array(heel, float)
     out = [ell((hip + knee) / 2, thigh_r, rot(0, 0, thigh_rot)), cap(knee, ankle, 6.0, 4.0),
-           ell(foot_c, (7, 7, 2.8))]
-    t_out = []
-    for t in tips:
-        t = np.array(t, float)
-        out.append(cap(heel, t, 2.1, 1.6))
-        t_out.append(sph(t + [0, 0, 0.2], 2.3))
-    return out, t_out
+           cap(ankle, heel + [0, 0, 1.0], 4.0, 3.6)] + toes
+    return out, webs, pads
 
 
-r_leg, r_toes = leg((-14, 8, 16), (-40, 2, 16), (-38, 18, 5), (-48, 10, 2.6), (-48, 10, 2.6),
-                    [(-64, 2, 2.2), (-66, 10, 2.2), (-63, 18, 2.2), (-56, 23, 2.2)],
-                    thigh_r=(15, 9, 9), thigh_rot=-12)
-l_leg, l_toes = leg((14, 6, 16), (30, -4, 22), (30, 12, 5), (31, -6, 2.6), (31, -6, 2.6),
-                    [(41, -14, 2.2), (35, -21, 2.2), (27, -21, 2.2), (21, -16, 2.2)],
-                    thigh_r=(9, 14, 10), thigh_rot=40)
+r_leg, r_webs, r_toes = leg((-14, 8, 16), (-40, 2, 16), (-38, 18, 5), (-47, 12, 2.6),
+                            heading=180, spread=95, lengths=(23, 27, 28, 25),
+                            thigh_r=(15, 9, 9), thigh_rot=-12)
+l_leg, l_webs, l_toes = leg((14, 6, 16), (30, -4, 22), (30, 12, 5), (30, -4, 2.6),
+                            heading=-105, spread=90, lengths=(22, 25, 24, 20),
+                            thigh_r=(9, 14, 10), thigh_rot=40)
+FOOT_WEBS = r_webs + l_webs
 TIPS = r_toes + l_toes + [p for p in l_fingers if isinstance(p, Prim)][2::3] + r_fingers[1::2]
 
 # ---- head bumps (rows of small warts on top) ---------------------------------------------------------
@@ -307,7 +378,12 @@ def fields(P):
     limbs = sunion(P, l_arm + r_arm, 3.0)
     limbs = smin(limbs, sunion(P, l_fingers, 1.0), 1.4)
     limbs = smin(limbs, sunion(P, r_fingers, 1.0), 1.4)
-    legs = np.minimum(sunion(P, r_leg + r_toes, 2.0), sunion(P, l_leg + l_toes, 2.0))
+    legs = []
+    for lg, pads, webs in ((r_leg, r_toes, r_webs), (l_leg, l_toes, l_webs)):
+        d = sunion(P, lg, 2.0)
+        d = smin(d, sunion(P, webs, 0), 1.4)
+        legs.append(d)
+    legs = np.minimum(*legs)
     limbs = np.minimum(limbs, legs)
     g["skin"] = skin
     g["limb"] = limbs
@@ -368,6 +444,19 @@ def label_vertices(V, N):
     up = N[:, 2] > 0.05
     names[(lab == "limb") & up] = "purple"
     names[(lab == "limb") & (tip_d < 0.6)] = "orange"
+    # hind feet: orange webbing and toe sides, a purple stripe running along the top of each toe
+    foot = (lab == "limb") & (V[:, 2] < 4.6)
+    names[foot] = "orange"
+    top = N[:, 2] > 0.3
+    for a, b, w, heel in FOOT_TOES:
+        # purple patch over the back of the foot ...
+        names[foot & top & (np.linalg.norm((V - heel)[:, :2], axis=1) < 7.5)] = "purple"
+        # ... running down each toe as a stripe that narrows to a point
+        ab = b - a
+        t = np.clip((V - a) @ ab / (ab @ ab), 0, 1)
+        lat = np.linalg.norm((V - a - np.outer(t, ab))[:, :2], axis=1)
+        half = w * 0.75 * (1 - t / 0.72)
+        names[foot & top & (lat < half)] = "purple"
     # orange band across the right forearm, like the figure
     seg = np.array(R_WR) - np.array(R_EL)
     t = (V - np.array(R_EL)) @ seg / (seg @ seg)

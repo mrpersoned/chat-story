@@ -17,6 +17,8 @@ const views = [
   ['11_back_three_quarter', 'parts.json', { cam: [-230, 300, 130], target: T, fov: 26 }],
   ['12_cape_side_low', 'parts.json', { cam: [-300, 220, 25], target: [-5, 5, 28], fov: 26 }],
   ['13_emblem_closeup', 'parts.json', { cam: [0, 190, 40], target: [0, 20, 30], fov: 22 }],
+  ['14_right_hind_foot', 'parts.json', { cam: [-150, -90, 70], target: [-55, 10, 3], fov: 24 }],
+  ['15_left_hind_foot', 'parts.json', { cam: [90, -130, 70], target: [30, -14, 3], fov: 24 }],
   ['09_overhang_check_front', 'overhang.json', { cam: [200, -260, 60], target: T, fov: 26 }],
   ['10_overhang_check_below', 'overhang.json', { cam: [120, -160, -20], target: [-5, -10, 30], fov: 32, hideTable: true }],
 ];
