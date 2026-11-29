@@ -21,8 +21,11 @@ const views = [
   ['15_left_hind_foot', 'parts.json', { cam: [90, -130, 70], target: [30, -14, 3], fov: 24 }],
   ['16_neck_cord_bell', 'parts.json', { cam: [30, -190, 40], target: [0, -30, 32], fov: 20 }],
   ['17_neck_cord_side', 'parts.json', { cam: [-180, -90, 45], target: [0, -24, 34], fov: 22 }],
+  ['18_pole_grip', 'parts.json', { cam: [60, -200, 80], target: [44, -16, 64], fov: 20 }],
+  ['19_pole_grip_back', 'parts.json', { cam: [-40, 120, 90], target: [44, -16, 66], fov: 22 }],
   ['09_overhang_check_front', 'overhang.json', { cam: [200, -260, 60], target: T, fov: 26 }],
   ['10_overhang_check_below', 'overhang.json', { cam: [120, -160, -20], target: [-5, -10, 30], fov: 32, hideTable: true }],
+  ['20_overhang_check_grip', 'overhang.json', { cam: [90, -120, 20], target: [40, -14, 60], fov: 24, hideTable: true }],
 ];
 (async () => {
   fs.mkdirSync(OUTDIR, { recursive: true });

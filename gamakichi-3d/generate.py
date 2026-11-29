@@ -6,7 +6,7 @@ Modelled as a signed-distance field (smoothly blended primitives), meshed with m
 Units: mm. Z up. The toad faces -Y; its own left side is +X.
 
 Outputs (./out):
-  print/gamakichi.stl        single watertight solid, flat base at z=0 (print as-is, supports for the claw arm)
+  print/gamakichi.stl        single watertight solid, flat base at z=0 (print as-is; the pole hand grips the pole with no overhangs)
   parts/*.stl           surface split by paint colour (for renders / painting reference)
   parts.json            colour manifest for the renderer
   overhang.json         manifest for the overhang-check render
@@ -113,7 +113,7 @@ COL = dict(
     orange="#ea7426", purple="#4a2a6e", navy="#22314a", white="#ece6d8", eye_yellow="#efd45c",
     pupil="#1a1410", emblem="#df7d6b", kanji="#1a1a1a", tympanum="#8b5546", gold="#d6a92e", pole="#ecd2cf", cord="#3a2216", cig="#f4f2ee", cig_tip="#c98a4a", mouth="#3a1f55",
 )
-BOUNDS = (np.array([-85.137, -68.113, -1.371]), np.array([62, 46, 80]))
+BOUNDS = (np.array([-85.137, -68.113, -1.371]), np.array([62, 46, 86]))
 
 # ---- head ---------------------------------------------------------------------------------------
 HEAD_C = np.array([0.0, -24.0, 46.0], np.float32)
@@ -149,17 +149,59 @@ torso_extra = [ell((0, -16, 27), (15.5, 10.5, 14)),               # chest/belly
                ell((0, -14, 39), (14, 10, 9))]                     # neck
 
 # ---- arms -----------------------------------------------------------------------------------------
-POLE_X, POLE_Y, POLE_TOP, POLE_R = 47.0, -17.0, 71.0, 3.7
-# left arm (+X) raised, hand resting on top of the pole
-L_SH, L_EL, L_WR = (16, -6, 40), (31, -5, 63), (43, -13, 71)
-l_arm = [cap(L_SH, L_EL, 6.6, 5.4), cap(L_EL, L_WR, 5.4, 4.2),
-         ell((47, -17, 73.5), (6.4, 6.0, 3.8), rot(0, 10, 0))]
-l_fingers = []
-for tip in [(53.5, -22, 68.5), (49, -24, 68), (44, -23.5, 68.5)]:
-    base = np.array((47.5, -18.5, 73.5))
-    tip = np.array(tip, float)
-    mid = base + (tip - base) * 0.45 + np.array([0, 0, 1.8])
-    l_fingers += [cap(base, mid, 2.0, 1.8), cap(mid, tip, 1.8, 1.5), sph(tip, 1.9)]
+POLE_X, POLE_Y, POLE_TOP, POLE_R = 47.0, -17.0, 78.0, 4.4   # thick enough to survive a 50% print
+# left arm (+X) raised, hand gripping the side of the pole near the top, fingers wrapped around it.
+# Both arm segments rise at ~45 deg and the grip is filleted into the pole underneath, so nothing
+# hangs in the air around the pole (no supports needed there).
+GRIP_Z = 69.0
+GRIP_ANG = np.radians(160.0)                      # side of the pole that faces the toad
+_gdir = np.array([np.cos(GRIP_ANG), np.sin(GRIP_ANG), 0.0])
+_pc = np.array([POLE_X, POLE_Y, 0.0])
+L_SH, L_EL = (16, -6, 40), (30, -6, 55)
+L_WR = tuple(_pc + _gdir * (POLE_R + 4.6) + [0, 0, GRIP_Z - 1.0])
+l_arm = [cap(L_SH, L_EL, 6.6, 5.4), cap(L_EL, L_WR, 5.4, 4.4),
+         ell(_pc + _gdir * (POLE_R + 1.6) + [0, 0, GRIP_Z], (2.8, 6.0, 6.4), rot(0, 0, 160.0))]   # palm
+FINGER_R = 2.2
+
+
+def wrap_finger(z, a0, a1, r0, r1, n=10, dz=-0.8):
+    """A finger curled around the pole: an arc of capsules hugging the pole surface."""
+    angs = np.radians(np.linspace(a0, a1, n + 1))
+    rr = np.linspace(r0, r1, n + 1)
+    R = POLE_R + 0.55 * rr                        # half sunk into the pole: firmly attached
+    pts = [(_pc + [np.cos(a) * Ri, np.sin(a) * Ri, 0]) + [0, 0, z + dz * i / n]
+           for i, (a, Ri) in enumerate(zip(angs, R))]
+    segs = [cap(pts[i], pts[i + 1], rr[i], rr[i + 1]) for i in range(n)]
+    return segs, sph(pts[-1], r1 * 1.15)
+
+
+l_fingers, L_TIPS = [], []
+for z in (GRIP_Z + 3.6, GRIP_Z, GRIP_Z - 3.6):     # three fingers round the front of the pole
+    segs, tip = wrap_finger(z, 165, 315, FINGER_R, 1.8)
+    l_fingers += segs + [tip]
+    L_TIPS.append(tip)
+segs, tip = wrap_finger(GRIP_Z + 5.4, 150, 55, FINGER_R, 1.8, n=7, dz=0.3)   # thumb round the back
+l_fingers += segs + [tip]
+L_TIPS.append(tip)
+
+
+def grip_fillet(P):
+    """~60-degree 'shadow' under the hand, kept within a few mm of the pole: fills the gap under
+    the curled fingers/palm so their undersides don't overhang."""
+    hand = lambda Q: smin(sunion(Q, l_arm[2:], 1.0), sunion(Q, l_fingers, 1.0), 1.4)
+    d = np.full(len(P), 1e3, np.float32)
+    near = np.hypot(P[:, 0] - POLE_X, P[:, 1] - POLE_Y) < POLE_R + 9
+    near &= (P[:, 2] > GRIP_Z - 16) & (P[:, 2] < GRIP_Z + 8)
+    if near.any():
+        Q = P[near]
+        best = np.full(len(Q), 1e3, np.float32)
+        for s in np.arange(0, 7.01, 0.35):
+            best = np.minimum(best, hand(Q + np.array([0, 0, s], np.float32)) + 0.6 * s)
+        rxy = np.hypot(Q[:, 0] - POLE_X, Q[:, 1] - POLE_Y)
+        d[near] = np.maximum(best, rxy - (POLE_R + 2 * FINGER_R + 0.5))
+    return d
+
+
 # right arm (-X) planted on the ground in front
 R_SH, R_EL, R_WR = (-16, -10, 37), (-27, -22, 22), (-25, -38, 5)
 r_arm = [cap(R_SH, R_EL, 6.6, 5.6), cap(R_EL, R_WR, 5.6, 4.4), ell((-26, -42, 2.8), (6, 7, 2.8))]
@@ -260,7 +302,7 @@ l_leg, l_webs, l_toes = leg((14, 6, 16), (30, -4, 22), (30, 12, 5), (30, -4, 2.6
                             heading=-105, spread=90, lengths=(22, 25, 24, 20),
                             thigh_r=(9, 14, 10), thigh_rot=40)
 FOOT_WEBS = r_webs + l_webs
-TIPS = r_toes + l_toes + [p for p in l_fingers if isinstance(p, Prim)][2::3] + r_fingers[1::2]
+TIPS = r_toes + l_toes + L_TIPS + r_fingers[1::2]
 
 # ---- head bumps (rows of small warts on top) ---------------------------------------------------------
 bumps = []
@@ -399,6 +441,7 @@ def fields(P):
     skin = smax(skin, -np.maximum(groove, -(skin + 1.6)), 0.4)
     limbs = sunion(P, l_arm + r_arm, 3.0)
     limbs = smin(limbs, sunion(P, l_fingers, 1.0), 1.4)
+    limbs = np.minimum(limbs, grip_fillet(P))
     limbs = smin(limbs, sunion(P, r_fingers, 1.0), 1.4)
     legs = []
     for lg, pads, webs in ((r_leg, r_toes, r_webs), (l_leg, l_toes, l_webs)):
